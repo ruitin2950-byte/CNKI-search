@@ -46,28 +46,37 @@ func NewClient(opts ClientOptions) *Client {
 		jar, _ := cookiejar.New(nil)
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 
-originalDial := transport.DialContext
+		originalDial := transport.DialContext
 
-transport.DialContext = func(
-    ctx context.Context,
-    network string,
-    addr string,
-) (net.Conn, error) {
-    host, port, err := net.SplitHostPort(addr)
+		transport.DialContext = func(
+			ctx context.Context,
+			network string,
+			addr string,
+		) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
 
-    if err == nil && host == "recsys.cnki.net" {
-        if ip := os.Getenv("CNKI_RECSYS_IP"); ip != "" {
-            addr = net.JoinHostPort(ip, port)
-        }
-    }
+			if err == nil {
+				var ip string
 
-    return originalDial(ctx, network, addr)
-}
+				switch strings.ToLower(host) {
+				case "recsys.cnki.net":
+					ip = os.Getenv("CNKI_RECSYS_IP")
+				case "kns.cnki.net":
+					ip = os.Getenv("CNKI_KNS_IP")
+				}
 
-hc = &http.Client{
-    Jar:       jar,
-    Transport: transport,
-}
+				if ip != "" {
+					addr = net.JoinHostPort(ip, port)
+				}
+			}
+
+			return originalDial(ctx, network, addr)
+		}
+
+		hc = &http.Client{
+			Jar:       jar,
+			Transport: transport,
+		}
 	} else if hc.Jar == nil {
 		jar, _ := cookiejar.New(nil)
 		clone := *hc
@@ -86,6 +95,8 @@ hc = &http.Client{
 		userAgent:  ua,
 	}
 }
+
+
 
 func (c *Client) resolve(path string) string {
 	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {

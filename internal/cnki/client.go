@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"os"
 	"strings"
 
 	"github.com/ExquisiteCore/cnki-search/internal/model"
@@ -42,7 +44,30 @@ func NewClient(opts ClientOptions) *Client {
 	hc := opts.HTTPClient
 	if hc == nil {
 		jar, _ := cookiejar.New(nil)
-		hc = &http.Client{Jar: jar}
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+
+originalDial := transport.DialContext
+
+transport.DialContext = func(
+    ctx context.Context,
+    network string,
+    addr string,
+) (net.Conn, error) {
+    host, port, err := net.SplitHostPort(addr)
+
+    if err == nil && host == "recsys.cnki.net" {
+        if ip := os.Getenv("CNKI_RECSYS_IP"); ip != "" {
+            addr = net.JoinHostPort(ip, port)
+        }
+    }
+
+    return originalDial(ctx, network, addr)
+}
+
+hc = &http.Client{
+    Jar:       jar,
+    Transport: transport,
+}
 	} else if hc.Jar == nil {
 		jar, _ := cookiejar.New(nil)
 		clone := *hc
